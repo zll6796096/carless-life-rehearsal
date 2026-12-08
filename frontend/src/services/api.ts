@@ -14,21 +14,42 @@ export function getApiBaseUrl(): string {
   return "http://localhost:8000";
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const baseUrl = getApiBaseUrl();
-  const response = await fetch(`${baseUrl}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {})
-    },
-    ...init
-  });
-
-  if (!response.ok) {
-    throw new Error(`API request failed: ${path} (${response.status})`);
+export class ApiTimeoutError extends Error {
+  constructor(path: string) {
+    super(`API request timed out: ${path}`);
+    this.name = "ApiTimeoutError";
   }
+}
 
-  return (await response.json()) as T;
+async function requestJson<T>(
+  path: string,
+  init?: Pick<RequestInit, "method" | "body">,
+  timeoutMs = 60_000
+): Promise<T> {
+  const baseUrl = getApiBaseUrl();
+  const controller = new AbortController();
+  let timer: number | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      reject(new ApiTimeoutError(path));
+      controller.abort();
+    }, timeoutMs);
+  });
+  try {
+    const json = fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal
+    }).then(async response => {
+      if (!response.ok) {
+        throw new Error(`API request failed: ${path} (${response.status})`);
+      }
+      return await response.json() as T;
+    });
+    return await Promise.race([json, deadline]);
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export function getDemoFixture(): Promise<DemoFixture> {
@@ -43,7 +64,7 @@ export function runDiagnosis(payload: DemoFixture): Promise<LifeDiagnosis> {
   return requestJson<LifeDiagnosis>("/diagnosis/run", {
     method: "POST",
     body: JSON.stringify(payload)
-  });
+  }, 180_000);
 }
 
 export function generateRehearsals(diagnosis: LifeDiagnosis): Promise<RehearsalTaskList> {

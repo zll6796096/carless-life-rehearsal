@@ -5,10 +5,33 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f5f7f2" />
     <title>車なし生活リハーサル</title>
-    <script src="/config.js"></script>
+    <style>
+      #startup {
+        margin: 14vh auto 0;
+        max-width: 32rem;
+        padding: 0 1.5rem;
+        color: #1c3027;
+        font: 1.125rem/1.7 system-ui, sans-serif;
+      }
+      #startup h1 { font-size: 1.5rem; }
+      #startup a { display: inline-block; padding: .5rem 0; color: #16513c; }
+      #root:not(:empty) + #startup { display: none; }
+    </style>
+    <script defer src="/config.js"></script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <main id="startup">
+      <h1>車なし生活リハーサル</h1>
+      <p role="status" id="startup-status">画面を開いています。しばらくしても表示が変わらないときは、再読み込みしてください。</p>
+      <noscript><p>このアプリを使うには、ブラウザで JavaScript を有効にしてください。</p></noscript>
+      <a href="">再読み込み</a>
+    </main>
+    <script type="module">
+      import("/src/main.tsx").catch(() => {
+        document.getElementById("startup-status").textContent =
+          "画面を読み込めませんでした。通信状況を確認して、再読み込みしてください。";
+      });
+    </script>
   </body>
 </html>
