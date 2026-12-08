@@ -5,7 +5,10 @@ import httpx
 import pytest
 
 from app.core.config import Settings
+from app.domain.models import DiagnosisRequest
 from app.fixtures.demo import build_demo_fixture
+from app.services.diagnosis import engine
+from app.services.rehearsal.engine import generate_rehearsal_tasks
 from app.services.routing.mock import MockRoutingProvider
 from app.services.routing.otp import OTPRoutingProvider
 from app.services.routing.provider import get_routing_provider
@@ -200,3 +203,102 @@ def test_walking_better_notice_with_valid_walk_is_available():
         result = plan(OTPRoutingProvider("https://otp.test/graphql", c, frozenset({"allowed"})))
     assert result.available
     assert all(leg.mode == "WALK" for leg in result.legs)
+
+
+def rehearsal_plan(alter=None):
+    data = payload()
+    bus = data["data"]["planConnection"]["edges"][0]["node"]["legs"][1]
+    bus.update(
+        trip={"gtfsId": "1:trip1", "pattern": {"code": "1:out"}},
+        pickupType="SCHEDULED",
+        dropoffType="SCHEDULED",
+        headsign="病院方面",
+    )
+    bus["from"]["stop"] = {"gtfsId": "1:station"}
+    bus["to"]["stop"] = {"gtfsId": "1:hospital"}
+    later = deepcopy(bus)
+    later["trip"]["gtfsId"] = "1:trip2"
+    later["start"]["scheduledTime"] = "2026-09-08T09:22:00+09:00"
+    later["end"]["scheduledTime"] = "2026-09-08T09:40:00+09:00"
+    if alter:
+        alter(later)
+    bus["nextLegs"] = [later]
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=data))) as c:
+        return plan(OTPRoutingProvider("https://otp.test/graphql", c, frozenset({"allowed"})))
+
+
+def test_scheduled_bus_boarding_and_later_trip():
+    result = rehearsal_plan()
+    for expected in ("地域バス", "病院方面", "09:12", "停留所", "09:30", "スーパー前"):
+        assert expected in result.summary_ja
+    assert result.later_bus is not None
+    assert "09:22" in result.later_bus.summary_ja
+    assert "09:40" in result.later_bus.summary_ja
+    assert result.later_bus.destination_arrival.isoformat() == "2026-09-08T09:40:00+09:00"
+
+
+def test_requested_time_to_first_leg_is_distinct_from_in_trip_waiting():
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload()))
+    ) as c:
+        result = plan(
+            OTPRoutingProvider("https://otp.test/graphql", c, frozenset({"allowed"})),
+            departure="2026-09-07T23:00:00+00:00",
+        )
+    assert "検索時刻 09/08 08:00" in result.summary_ja
+    assert "出発予定 09/08 09:00" in result.summary_ja
+    assert "出発まで約60分" in result.summary_ja
+    assert "到着予定 09/08 09:30" in result.summary_ja
+    assert "経路内の待ち時間5分" in result.summary_ja
+    assert result.wait_minutes == 5
+
+
+@pytest.mark.parametrize(
+    "alter",
+    [
+        lambda leg: leg["trip"].update(gtfsId="1:trip1"),
+        lambda leg: leg["trip"]["pattern"].update(code="1:in"),
+        lambda leg: leg["from"]["stop"].update(gtfsId="1:other-platform"),
+        lambda leg: leg["to"]["stop"].update(gtfsId="1:other-endpoint"),
+        lambda leg: leg["route"].update(gtfsId="1:other-route"),
+        lambda leg: leg["start"].update(scheduledTime="2026-09-08T09:12:00+09:00"),
+        lambda leg: leg["start"].update(scheduledTime="2026-09-08T09:29:00+09:00"),
+        lambda leg: leg.update(dropoffType="NONE"),
+        lambda leg: leg.update(start=None),
+    ],
+)
+def test_unverified_later_bus_preserves_primary_itinerary(alter):
+    result = rehearsal_plan(alter)
+    assert result.available
+    assert result.later_bus is None
+
+
+def test_missed_bus_advice_survives_roundtrip_and_rehearsal(monkeypatch):
+    checked = rehearsal_plan()
+    returning = checked.model_copy(deep=True)
+    returning.legs = returning.legs[:1]
+    returning.later_bus = None
+    returning.summary_ja = "徒歩のみ。"
+
+    class Timetable:
+        def plan_trip(self, **kwargs):
+            return checked if kwargs["direction"] == "outbound" else returning
+
+    monkeypatch.setattr(engine, "get_routing_provider", lambda **_: Timetable())
+    data = build_demo_fixture().model_dump()
+    data["mock_transport_results"] = {}
+    data["destinations"] = data["destinations"][:1]
+    for return_time, later_outbound in (("11:00", True), ("09:35", False)):
+        diagnosis = engine.run_life_diagnosis(
+            DiagnosisRequest(
+                **data,
+                outbound_departure="2026-09-08T09:00:00+09:00",
+                return_departure=f"2026-09-08T{return_time}:00+09:00",
+            )
+        )
+        task = generate_rehearsal_tasks(diagnosis)[0]
+        assert ("09:22" in task.missed_connection_ja.split("帰り：")[0]) == later_outbound
+        assert "帰り：徒歩のみ" in task.missed_connection_ja
+        for text in (task.memo_ja, task.voice_script_ja, task.family_share_text_ja):
+            assert "09:12" in text and "スーパー前" in text
+            assert task.missed_connection_ja in text

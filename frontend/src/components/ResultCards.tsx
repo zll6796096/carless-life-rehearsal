@@ -22,7 +22,12 @@ const resultGroups: Array<{
   },
   {
     title: "家族や支援者と確認",
-    statuses: ["support_needed", "unknown"],
+    statuses: ["support_needed"],
+    emptyText: "今は該当する場所がありません。"
+  },
+  {
+    title: "データ不足で判定不能",
+    statuses: ["unknown"],
     emptyText: "今は該当する場所がありません。"
   }
 ];

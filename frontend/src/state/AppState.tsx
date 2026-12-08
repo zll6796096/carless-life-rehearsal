@@ -1,9 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
-import { generateRehearsals, getDemoFixture, runDiagnosis } from "../services/api";
+import { generateRehearsals, getDemoFixture, isHakusanPilot, runDiagnosis } from "../services/api";
 import type { DemoFixture, Destination, LifeDiagnosis, MobilityProfile, RehearsalTask, RehearsalRecord } from "../types";
 import { departureError } from "../utils/departures";
+import { categoryLabels } from "../utils/labels";
 
 type AppStateContextValue = {
   fixture: DemoFixture | null;
@@ -21,13 +22,33 @@ type AppStateContextValue = {
   toggleDestination: (destination: Destination) => void;
   setWalkMinutes: (minutes: number) => void;
   setMaxTransfers: (count: number) => void;
-  ensureFixture: () => Promise<DemoFixture>;
+  setAvoidStairs: (avoid: boolean) => void;
+  applyHakusanExample: (fixture: DemoFixture) => void;
+  ensureFixture: (forHakusanExample?: boolean) => Promise<DemoFixture>;
   ensureDiagnosis: () => Promise<LifeDiagnosis>;
   ensureRehearsals: () => Promise<RehearsalTask[]>;
   setDiagnosis: (diagnosis: LifeDiagnosis) => void;
 };
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
+const exampleOutbound = "2026-09-08T06:50";
+const exampleReturn = "2026-09-08T11:00";
+
+function supportsHakusanExample(fixture: DemoFixture): boolean {
+  if (fixture.data_profile !== "hakusan" || !Array.isArray(fixture.destinations)) return false;
+  const places = fixture.destinations;
+  const categories = new Set(places.map(place => place.category));
+  const expectedCategories = Object.keys(categoryLabels) as Destination["category"][];
+  return places.length === expectedCategories.length
+    && new Set(places.map(place => place.id)).size === places.length
+    && expectedCategories.every(category => categories.has(category))
+    && !departureError(fixture, exampleOutbound, exampleReturn);
+}
+
+function matchesProfile(current: MobilityProfile | null, expected: Partial<MobilityProfile>) {
+  const keys = Object.keys(expected) as (keyof MobilityProfile)[];
+  return current !== null && keys.every(key => current[key] === expected[key]);
+}
 
 function selectedFixture(
   fixture: DemoFixture,
@@ -82,20 +103,49 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setRehearsalRecords({});
   }, []);
   const setHomeText = useCallback((value: string) => {
+    if (value === homeText) return;
     updateHomeText(value);
     invalidate();
-  }, [invalidate]);
+  }, [homeText, invalidate]);
   const setDepartures = useCallback((outbound: string, returning: string) => {
+    if (outbound === outboundDeparture && returning === returnDeparture) return;
     updateOutbound(outbound);
     updateReturn(returning);
     invalidate();
-  }, [invalidate]);
+  }, [invalidate, outboundDeparture, returnDeparture]);
 
-  const ensureFixture = useCallback(async () => {
-    if (fixture) return fixture;
+  const applyHakusanExample = useCallback((loaded: DemoFixture) => {
+    if (!supportsHakusanExample(loaded)) {
+      throw new Error("この例に対応する白山市の試用データがありません。");
+    }
+    const exampleProfile = { ...loaded.default_mobility_profile, walk_minutes: 15, max_transfers: 1, max_wait_minutes: 30, avoid_stairs: true };
+    const sameDestinations = !selectedDestinationIds || (
+      selectedDestinationIds.length === loaded.destinations.length
+      && loaded.destinations.every(place => selectedDestinationIds.includes(place.id))
+    );
+    if (loaded === fixture && homeText === loaded.home_location.name && sameDestinations &&
+        matchesProfile(profile, exampleProfile) && outboundDeparture === exampleOutbound &&
+        returnDeparture === exampleReturn) return;
+
+    invalidate();
+    setSelectedDestinationIds(loaded.destinations.map(destination => destination.id));
+    setProfile(exampleProfile);
+    updateHomeText(loaded.home_location.name);
+    updateOutbound(exampleOutbound);
+    updateReturn(exampleReturn);
+  }, [fixture, homeText, invalidate, outboundDeparture, profile, returnDeparture, selectedDestinationIds]);
+
+  const ensureFixture = useCallback(async (forHakusanExample = false) => {
+    if (fixture && (!forHakusanExample || supportsHakusanExample(fixture))) return fixture;
     if (fixtureRequestRef.current) return fixtureRequestRef.current;
     const request = getDemoFixture()
       .then((loaded) => {
+        if (isHakusanPilot() && loaded.data_profile !== "hakusan") {
+          throw new Error("白山市の試用データを読み込めません。");
+        }
+        if (forHakusanExample && !supportsHakusanExample(loaded)) {
+          throw new Error("この例に対応する白山市の試用データがありません。");
+        }
         setFixture(loaded);
         setSelectedDestinationIds((current) =>
           current ?? loaded.destinations.map((destination) => destination.id)
@@ -117,6 +167,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const revision = revisionRef.current;
     const request = ensureFixture()
       .then((loadedFixture) => {
+        if (revision !== revisionRef.current) throw new Error("入力が変更されました。");
         const error = departureError(loadedFixture, outboundDeparture, returnDeparture);
         if (error) throw new Error(error);
         const payload = selectedFixture(loadedFixture, selectedDestinationIds, profile, homeText);
@@ -131,6 +182,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       })
       .then((response) => {
         if (revision !== revisionRef.current) throw new Error("入力が変更されました。");
+        if (isHakusanPilot() && response.data_source !== "routing_provider") {
+          throw new Error("白山市の経路サービスの結果を取得できません。");
+        }
         setDiagnosis(response);
         return response;
       })
@@ -169,7 +223,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     invalidate();
   }, [invalidate]);
 
-  const setWalkMinutes = useCallback((minutes: number) => {
+  const updateProfile = useCallback((changes: Partial<MobilityProfile>) => {
+    if (matchesProfile(profile, changes)) return;
     setProfile((current) => ({
       ...(current ?? {
         walk_minutes: 10,
@@ -179,25 +234,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         can_use_demand_transit: false,
         prefers_voice_guidance: true
       }),
-      walk_minutes: minutes
+      ...changes
     }));
     invalidate();
-  }, [invalidate]);
+  }, [invalidate, profile]);
 
-  const setMaxTransfers = useCallback((count: number) => {
-    setProfile((current) => ({
-      ...(current ?? {
-        walk_minutes: 10,
-        max_transfers: 1,
-        max_wait_minutes: 15,
-        avoid_stairs: true,
-        can_use_demand_transit: false,
-        prefers_voice_guidance: true
-      }),
-      max_transfers: count
-    }));
-    invalidate();
-  }, [invalidate]);
+  const setWalkMinutes = useCallback((minutes: number) => updateProfile({ walk_minutes: minutes }), [updateProfile]);
+  const setMaxTransfers = useCallback((count: number) => updateProfile({ max_transfers: count }), [updateProfile]);
+  const setAvoidStairs = useCallback((avoid: boolean) => updateProfile({ avoid_stairs: avoid }), [updateProfile]);
 
   const value = useMemo(
     () => ({
@@ -216,6 +260,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       toggleDestination,
       setWalkMinutes,
       setMaxTransfers,
+      setAvoidStairs,
+      applyHakusanExample,
       ensureFixture,
       ensureDiagnosis,
       ensureRehearsals,
@@ -225,6 +271,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       diagnosis,
       ensureDiagnosis,
       ensureFixture,
+      applyHakusanExample,
       ensureRehearsals,
       fixture,
       homeText,
@@ -238,6 +285,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       recordRehearsal,
       selectedDestinationIds,
       setMaxTransfers,
+      setAvoidStairs,
       setWalkMinutes,
       toggleDestination
     ]

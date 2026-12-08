@@ -8,6 +8,7 @@ import { DailyPage } from "./pages/DailyPage";
 import { DataQualityPage } from "./pages/DataQualityPage";
 import { DiagnosisPage } from "./pages/DiagnosisPage";
 import { HomePage } from "./pages/HomePage";
+import { HakusanExamplePage } from "./pages/HakusanExamplePage";
 import { MapPage } from "./pages/MapPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { RehearsalPage } from "./pages/RehearsalPage";
@@ -27,6 +28,7 @@ export default function App() {
     <AppStateProvider>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/hakusan-example" element={isHakusanPilot() ? <HakusanExamplePage /> : <Navigate to="/" replace />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/diagnosis" element={<PilotInputGate><DiagnosisPage /></PilotInputGate>} />
         <Route path="/result" element={<PilotInputGate><ResultPage /></PilotInputGate>} />

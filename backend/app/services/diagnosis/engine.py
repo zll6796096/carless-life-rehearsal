@@ -1,3 +1,5 @@
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 
 from app.domain.models import (
@@ -12,6 +14,7 @@ from app.domain.models import (
     MobilityProfile,
     RoundTripPlan,
 )
+from app.services.rehearsal.engine import missed_connection_note
 from app.services.routing.otp import _unavailable
 from app.services.routing.provider import get_routing_provider
 
@@ -32,12 +35,28 @@ STATUS_POINTS: dict[FeasibilityStatus, float] = {
 }
 
 
-def calculate_life_score(status_by_category: dict[DestinationCategory, FeasibilityStatus]) -> float:
-    score = 0.0
-    for category, weight in DEFAULT_CATEGORY_WEIGHTS.items():
-        status = status_by_category.get(category, FeasibilityStatus.UNKNOWN)
-        score += STATUS_POINTS[status] * weight
-    return round(score, 1)
+def calculate_life_score(
+    status_by_category: Mapping[DestinationCategory, FeasibilityStatus]
+    | Iterable[tuple[DestinationCategory, FeasibilityStatus]],
+) -> float:
+    """Weight only assessed categories, averaging multiple outings within each category."""
+    entries = (
+        status_by_category.items()
+        if isinstance(status_by_category, Mapping)
+        else status_by_category
+    )
+    points: dict[DestinationCategory, list[float]] = defaultdict(list)
+    for category, status in entries:
+        if status != FeasibilityStatus.UNKNOWN:
+            points[category].append(STATUS_POINTS[status])
+    if not points:
+        return 0.0
+    weight = sum(DEFAULT_CATEGORY_WEIGHTS[category] for category in points)
+    weighted = sum(
+        DEFAULT_CATEGORY_WEIGHTS[category] * sum(values) / len(values)
+        for category, values in points.items()
+    )
+    return round(weighted / weight, 1)
 
 
 def run_life_diagnosis(request: DiagnosisRequest) -> LifeDiagnosis:
@@ -60,6 +79,7 @@ def run_life_diagnosis(request: DiagnosisRequest) -> LifeDiagnosis:
             )
         )
 
+    confirmed_checks = 0
     for destination in request.destinations:
         round_trip = request.mock_transport_results.get(destination.id)
         if round_trip is None:
@@ -96,12 +116,18 @@ def run_life_diagnosis(request: DiagnosisRequest) -> LifeDiagnosis:
             profile=profile,
             round_trip=round_trip,
         )
+        if data_source == DiagnosisDataSource.ROUTING_PROVIDER and request.return_departure:
+            result.missed_connection_ja = missed_connection_note(
+                round_trip, request.return_departure
+            )
+        if destination.lat is not None and destination.lon is not None:
+            confirmed_checks += _confirmed_checks(round_trip, profile.avoid_stairs)
         warnings.extend(result.warnings)
         item_results.append(result)
 
-    status_by_category = {item.category: item.status for item in item_results}
-    life_score = calculate_life_score(status_by_category)
-    data_confidence = _calculate_data_confidence(item_results, warnings)
+    life_score = calculate_life_score((item.category, item.status) for item in item_results)
+    requested_checks = len(item_results) * (3 if profile.avoid_stairs else 2)
+    data_confidence = round(confirmed_checks / requested_checks, 2) if requested_checks else 0.0
     if data_source == DiagnosisDataSource.FIXTURE:
         data_confidence = min(data_confidence, 0.75)
 
@@ -110,7 +136,7 @@ def run_life_diagnosis(request: DiagnosisRequest) -> LifeDiagnosis:
         return_departure=getattr(request, "return_departure", None),
         origin_label=request.home_location.name,
         life_score=life_score,
-        summary_ja=_summary_ja(life_score, item_results),
+        summary_ja=_summary_ja(item_results),
         item_results=item_results,
         data_source=data_source,
         data_confidence=data_confidence,
@@ -242,29 +268,31 @@ def _evaluate_destination(
     )
 
 
-def _calculate_data_confidence(
-    item_results: list[FeasibilityResult],
-    warnings: list[DataQualityWarning],
-) -> float:
+def _confirmed_checks(round_trip: RoundTripPlan, avoid_stairs: bool) -> int:
+    """Count confirmed outward and return legs, plus stair access if requested."""
+    directions = (round_trip.outbound, round_trip.return_plan)
+    legs = [plan for plan in directions if plan is not None and plan.available]
+    access_confirmed = len(legs) == 2 and all(plan.accessibility_verified for plan in legs)
+    return len(legs) + int(avoid_stairs and access_confirmed)
+
+
+def _summary_ja(item_results: list[FeasibilityResult]) -> str:
     if not item_results:
-        return 0.0
-
-    unknown_count = sum(1 for item in item_results if item.status == FeasibilityStatus.UNKNOWN)
-    support_count = sum(
-        1 for item in item_results if item.status == FeasibilityStatus.SUPPORT_NEEDED
+        return "対象となる行き先がありません。"
+    labels = {
+        FeasibilityStatus.OK: "希望条件内",
+        FeasibilityStatus.CAUTION: "注意あり",
+        FeasibilityStatus.SUPPORT_NEEDED: "支援が必要",
+        FeasibilityStatus.UNKNOWN: "データ不足で判定不能",
+    }
+    if len(item_results) == 1:
+        item = item_results[0]
+        return f"{item.destination_name}の往復：{labels[item.status]}。"
+    counts = Counter(item.status for item in item_results)
+    detail = "、".join(
+        f"{text}が{counts[status]}か所" for status, text in labels.items() if counts[status]
     )
-    penalty = unknown_count * 0.22 + len(warnings) * 0.08 + support_count * 0.03
-    return round(max(0.2, min(1.0, 1.0 - penalty)), 2)
-
-
-def _summary_ja(life_score: float, item_results: list[FeasibilityResult]) -> str:
-    if any(item.status == FeasibilityStatus.UNKNOWN for item in item_results):
-        return "判定不能の場所があります。データ不足を確認してから判断してください。"
-    if life_score >= 80:
-        return "車なし生活はおおむね成立します。"
-    if life_score >= 60:
-        return "車なし生活は一部成立します。注意点を確認しながら試せます。"
-    return "車なし生活には支援が必要な外出があります。"
+    return f"選んだ{len(item_results)}か所の往復：{detail}。"
 
 
 def _next_recommended_action(item_results: list[FeasibilityResult]) -> str:
@@ -272,6 +300,9 @@ def _next_recommended_action(item_results: list[FeasibilityResult]) -> str:
         DestinationCategory.SUPERMARKET,
         DestinationCategory.PHARMACY,
         DestinationCategory.HOSPITAL,
+        DestinationCategory.CITY_HALL,
+        DestinationCategory.STATION,
+        DestinationCategory.SOCIAL,
     ]
     for category in preferred:
         for item in item_results:
@@ -280,4 +311,6 @@ def _next_recommended_action(item_results: list[FeasibilityResult]) -> str:
                 FeasibilityStatus.CAUTION,
             }:
                 return f"まずは{item.destination_name}への短いリハーサルから始めてください。"
-    return "家族や支援者と一緒に、支援が必要な場所を確認してください。"
+    if any(item.status == FeasibilityStatus.SUPPORT_NEEDED for item in item_results):
+        return "家族や支援者と一緒に、支援が必要な場所を確認してください。"
+    return "経路を確認できません。行き先や日時を見直してください。"

@@ -23,6 +23,7 @@ export function OnboardingPage() {
     setHomeText,
     toggleDestination,
     setWalkMinutes,
+    setAvoidStairs,
     setMaxTransfers,
     ensureFixture
   } = useAppState();
@@ -180,14 +181,19 @@ export function OnboardingPage() {
               ].map(([label, value]) => (
                 <button
                   className={`choice-button ${profile.walk_minutes === value ? "selected" : ""}`}
+                  aria-pressed={profile.walk_minutes === value}
                   key={label}
                   type="button"
                   onClick={() => setWalkMinutes(Number(value))}
                 >
-                  {label}
+                  {label}{profile.walk_minutes === value && <Check size={20} aria-hidden="true" />}
                 </button>
               ))}
             </div>
+            {isPilot && <label className="mobility-preference">
+              <span><strong>階段を避けたい</strong><small>入口や段差が未確認の場所は、結果に表示します。</small></span>
+              <input type="checkbox" checked={profile.avoid_stairs} onChange={event => setAvoidStairs(event.target.checked)} />
+            </label>}
           </div>
         ) : null}
 
@@ -213,17 +219,19 @@ export function OnboardingPage() {
             <div className="choice-grid">
               <button
                 className={`choice-button ${profile.max_transfers === 0 ? "selected" : ""}`}
+                aria-pressed={profile.max_transfers === 0}
                 type="button"
                 onClick={() => setMaxTransfers(0)}
               >
-                乗り換えなしがよい
+                乗り換えなしがよい{profile.max_transfers === 0 && <Check size={20} aria-hidden="true" />}
               </button>
               <button
                 className={`choice-button ${profile.max_transfers === 1 ? "selected" : ""}`}
+                aria-pressed={profile.max_transfers === 1}
                 type="button"
                 onClick={() => setMaxTransfers(1)}
               >
-                1回までならよい
+                1回までならよい{profile.max_transfers === 1 && <Check size={20} aria-hidden="true" />}
               </button>
             </div>
             {selectedDestinationIds.length === 0 ? (

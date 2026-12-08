@@ -76,6 +76,11 @@ class TripLeg(BaseModel):
     to_name: str
 
 
+class LaterBus(BaseModel):
+    summary_ja: str
+    destination_arrival: AwareDatetime
+
+
 class TripPlanResult(BaseModel):
     provider: str = "mock"
     available: bool = True
@@ -89,6 +94,7 @@ class TripPlanResult(BaseModel):
     has_stairs: bool = False
     accessibility_verified: bool = True
     legs: list[TripLeg] = Field(default_factory=list)
+    later_bus: LaterBus | None = None
 
 
 class RoundTripPlan(BaseModel):
@@ -119,6 +125,7 @@ class FeasibilityResult(BaseModel):
     reasons_ja: list[str] = Field(default_factory=list)
     outbound_summary_ja: str | None = None
     return_summary_ja: str | None = None
+    missed_connection_ja: str | None = None
     warnings: list[DataQualityWarning] = Field(default_factory=list)
 
     @property

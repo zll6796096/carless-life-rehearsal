@@ -48,11 +48,27 @@ it("keeps one home primary action and all original secondary routes", () => {
   expect(container.querySelectorAll(".large-button.primary")).toHaveLength(1);
   const next = screen.getByRole("link", { name: "車なし生活を確認する" });
   expect(next).toHaveAttribute("href", "/onboarding");
-  expect(next.closest(".bottom-actions")).not.toBeNull();
+  expect(next.closest(".editorial-home-action")).not.toBeNull();
+  expect(screen.getByRole("img", { name: /住宅街のバス停/ })).toHaveAttribute("src", "/images/editorial-bus-stop.webp");
+  expect(screen.getByText("イメージ")).toBeVisible();
   expect(screen.getByRole("link", { name: "今日はどこかに行きたい" })).toHaveAttribute("href", "/daily");
   expect(screen.getByRole("link", { name: "家族向けレポート" })).toHaveAttribute("href", "/map");
   expect(screen.getByRole("link", { name: "データ確認" })).toHaveAttribute("href", "/data-quality");
   expect(screen.getByText(/ご自宅からの診断ではありません/)).toBeVisible();
+  expect(next.compareDocumentPosition(screen.getByRole("link", { name: "家族向けレポート" }))
+    & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+it("opens the navigation menu and returns focus on Escape", async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><HomePage /></MemoryRouter>);
+  const menu = screen.getByRole("button", { name: "メニュー" });
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  await user.click(menu);
+  expect(menu).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("navigation", { name: "ページメニュー" })).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  expect(menu).toHaveFocus();
 });
 it("does not label the demo home as a real Hakusan diagnosis", () => {
   vi.stubEnv("VITE_DATA_PROFILE", "demo");
@@ -70,12 +86,15 @@ it("renders dynamic dates, counts, scores and visible limitations", async () => 
   expect(notice).toHaveTextContent(/入口・段差/);
   const groups = screen.getAllByRole("region").filter(e => e.classList.contains("apple-result-group"));
   expect(groups.map(e => within(e).getByRole("heading", { level: 2 }).textContent))
-    .toEqual(["家族や支援者と確認", "注意して行く", "自分で行けそう"]);
+    .toEqual(["データ不足で判定不能", "注意して行く"]);
+  expect(screen.queryByRole("heading", { name: "自分で行けそう" })).not.toBeInTheDocument();
   expect(within(groups[0]).getByText("判定不能")).toBeVisible();
   expect(screen.queryByText(/大阪屋ショップ/)).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "リハーサルを見る" }).compareDocumentPosition(
+    screen.getByText("判定の根拠・データの注意点")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole("link", { name: "白山市のデータ公開元" })).toBeVisible();
   await user.click(screen.getByText("判定の根拠・データの注意点"));
-  expect(screen.getByText("生活成立度 47点")).toBeVisible();
+  expect(screen.getByText("判定できた行き先の参考スコア：47点")).toBeVisible();
   expect(screen.getByText(/データ充足度：31%/)).toBeVisible();
   expect(screen.getByText(/安全性や到着確率ではありません/)).toBeVisible();
 });
@@ -84,6 +103,10 @@ it("preserves missing-route wording and speaks the actual complete reasons", asy
   renderSummary();
   await user.click(screen.getByRole("button", { name: "検証駅の往復と理由" }));
   expect(screen.getByText("行き：経路未確認")).toBeVisible();
+  const caution = screen.getByRole("button", { name: "注意して行く：1か所" });
+  expect(caution.closest("details")).not.toHaveAttribute("open");
+  await user.click(caution);
+  expect(caution.closest("details")).toHaveAttribute("open");
   await user.click(screen.getByRole("button", { name: "検証病院の往復と理由" }));
   expect(screen.getByText("帰り：帰りの検証経路")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "検証病院の理由を聞く" }));
@@ -92,6 +115,16 @@ it("preserves missing-route wording and speaks the actual complete reasons", asy
 it("keeps fixture and empty-result states honest", () => {
   renderSummary({ ...diagnosis, data_source: "fixture", item_results: [] });
   expect(screen.getByText("現在はデモデータによる判定です。")).toBeVisible();
-  expect(screen.getAllByText("今は該当する場所がありません。")).toHaveLength(3);
+  expect(screen.getAllByText("今は該当する場所がありません。")).toHaveLength(4);
   expect(screen.queryByText("検証病院")).not.toBeInTheDocument();
+});
+
+it("uses the API's finding for the selected destination and separates unassessed outings", () => {
+  const item = diagnosis.item_results[0];
+  const finding = item.destination_name + "は、経路データが不足しているため判定不能です。";
+  renderSummary({ ...diagnosis, life_score: 0, summary_ja: finding, item_results: [item] });
+  expect(screen.getByRole("heading", { name: finding })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "データ不足で判定不能" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "家族や支援者と確認" })).toBeNull();
+  expect(screen.queryByText(/参考スコア：0点/)).toBeNull();
 });

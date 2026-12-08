@@ -1,4 +1,4 @@
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from app.domain.models import (
@@ -8,6 +8,7 @@ from app.domain.models import (
     FeasibilityStatus,
     LifeDiagnosis,
     RehearsalTask,
+    RoundTripPlan,
 )
 
 EASY_CATEGORY_ORDER = {
@@ -66,13 +67,29 @@ def generate_rehearsal_tasks(diagnosis: LifeDiagnosis) -> list[RehearsalTask]:
     return [_task_from_result(item, index) for index, item in enumerate(selected[:3], start=1)]
 
 
+def missed_connection_note(round_trip: RoundTripPlan, return_departure: datetime) -> str | None:
+    notes = []
+    for direction, plan in (("行き", round_trip.outbound), ("帰り", round_trip.return_plan)):
+        if not plan or plan.provider != "otp" or not plan.available or not plan.legs:
+            return None
+        later = plan.later_bus
+        if all(leg.mode == "WALK" for leg in plan.legs):
+            note = "徒歩のみ。バスには乗りません。"
+        elif later and (direction == "帰り" or later.destination_arrival < return_departure):
+            note = later.summary_ja
+        else:
+            note = "指定条件で使える同一路線の後続便は未確認です。日時を変えて再診断してください。"
+        notes.append(f"{direction}：{note}")
+    return " ".join(notes)
+
+
 def _real_task(item: FeasibilityResult, diagnosis: LifeDiagnosis) -> RehearsalTask:
     japan = timezone(timedelta(hours=9))
     outbound_date = diagnosis.outbound_departure.astimezone(japan).strftime("%Y-%m-%d %H:%M")
     return_date = diagnosis.return_departure.astimezone(japan).strftime("%Y-%m-%d %H:%M")
     outbound = item.outbound_summary_ja or "行きの詳細は未確認です。"
     returning = item.return_summary_ja or "帰りの詳細は未確認です。"
-    missed = (
+    missed = item.missed_connection_ja or (
         "乗り遅れた場合の代替便は未確認です。無理に移動せず、"
         "交通事業者や家族に確認し、日時を変更して再診断してください。"
     )
@@ -84,7 +101,7 @@ def _real_task(item: FeasibilityResult, diagnosis: LifeDiagnosis) -> RehearsalTa
         caution += "一人で無理をしないで、家族や支援者と一緒に確認しましょう。"
     schedule = (
         f"出発地点：{diagnosis.origin_label or '診断時の出発地点'}。"
-        f"日本時間：行き {outbound_date} 出発、帰り {return_date} 出発。"
+        f"検索条件（日本時間）：行き {outbound_date} 以降、帰り {return_date} 以降の出発。"
     )
     text = (
         f"{item.destination_name}への練習候補。{schedule}"

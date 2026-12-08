@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { MobileAppShell } from "../components/MobileAppShell";
+import { DeveloperContact } from "../components/DeveloperContact";
 import { ResultCards } from "../components/ResultCards";
 import { useAppState } from "../state/AppState";
-import { elderlyNextAction, plainLifeScore } from "../utils/labels";
+import { elderlyNextAction } from "../utils/labels";
 import { isHakusanPilot } from "../services/api";
 import { DiagnosisPage } from "./DiagnosisPage";
 
@@ -27,8 +28,9 @@ function DemoResultPage() {
         {loading ? <p className="loading-text">結果を読み込んでいます</p> : null}
         {diagnosis ? (
           <>
-            <p className="plain-summary">{plainLifeScore(diagnosis.life_score)}</p>
-            <p className="score-text">生活成立度 {Math.round(diagnosis.life_score)}点</p>
+            <p className="plain-summary">{diagnosis.summary_ja}</p>
+            {diagnosis.item_results.some(item => item.status !== "unknown") &&
+              <p className="score-text">判定できた行き先の参考スコア：{Math.round(diagnosis.life_score)}点</p>}
             {diagnosis.data_source === "fixture" ? (
               <p className="warning-text" role="status">
                 現在はデモデータによる判定です。
@@ -42,6 +44,7 @@ function DemoResultPage() {
           </>
         ) : null}
       </section>
+      <DeveloperContact />
     </MobileAppShell>
   );
 }
