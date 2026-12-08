@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -290,4 +290,28 @@ it("can retry an incomplete pilot catalog without accepting a duplicate category
   await user.click(screen.getByRole("button", { name: "もう一度試す" }));
   await screen.findByRole("link", { name: "リハーサルを見る" });
   expect(fetchMock.mock.calls.filter(call => String(call[0]).endsWith("/fixtures/hakusan"))).toHaveLength(2);
+});
+
+it("explains a slow diagnosis, stops at its deadline, and retries only on request", async () => {
+  vi.useFakeTimers();
+  try {
+    fetchMock.mockResolvedValueOnce(Response.json(fixture))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    await act(async () => {
+      render(<MemoryRouter initialEntries={["/hakusan-example"]}><App /></MemoryRouter>);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("診断しています");
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(screen.getByRole("status")).toHaveTextContent("経路サービスの起動");
+    await act(async () => { await vi.advanceTimersByTimeAsync(172_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("応答が間に合いませんでした");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/diagnosis/run"))).toHaveLength(1);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "もう一度試す" })); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/データ充足度：49%/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/diagnosis/run"))).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
