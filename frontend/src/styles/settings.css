@@ -1,0 +1,121 @@
+.settings-screen .settings-steps {
+  display: none;
+}
+
+.settings-screen .settings-dates,
+.settings-screen .settings-date-field {
+  display: contents;
+}
+
+@media (min-width: 60rem) {
+  .settings-screen .step-progress {
+    display: none;
+  }
+
+  .settings-screen .settings-layout {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+    align-items: start;
+    gap: clamp(2rem, 4vw, 4rem);
+  }
+
+  .settings-screen .settings-steps {
+    display: grid;
+    gap: .75rem;
+    margin: 0;
+    padding: .5rem 0;
+    list-style: none;
+  }
+
+  .settings-steps li {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-height: 2.75rem;
+    color: var(--secondary-label);
+    line-height: 1.5;
+  }
+
+  .settings-steps li[aria-current="step"] {
+    color: var(--accent-pressed);
+    font-weight: 700;
+  }
+
+  .settings-step-number {
+    display: grid;
+    flex: 0 0 1.875rem;
+    height: 1.875rem;
+    place-items: center;
+    border: 1px solid var(--separator);
+    border-radius: 50%;
+    background: var(--surface);
+    font-size: .875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .settings-steps [aria-current="step"] .settings-step-number {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+
+  .settings-screen .settings-panel {
+    min-width: 0;
+  }
+
+  .settings-screen .destination-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .625rem;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .settings-screen .destination-card {
+    min-width: 0;
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-control);
+  }
+
+  .settings-screen .destination-card.selected {
+    border-color: #92b4a6;
+  }
+
+  .settings-screen .choice-grid {
+    grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
+  }
+
+  .settings-screen .settings-dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+  }
+
+  .settings-screen .settings-date-field {
+    display: grid;
+    align-content: start;
+    gap: .625rem;
+    min-width: 0;
+  }
+
+  .settings-screen .settings-date-field input {
+    min-width: 0;
+  }
+
+  .settings-screen .settings-actions {
+    position: static;
+    width: 100%;
+    margin-top: 1.25rem;
+    padding: 0;
+    justify-content: space-between;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .settings-screen .settings-actions .large-button {
+    flex: 0 1 13rem;
+  }
+}

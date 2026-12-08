@@ -262,6 +262,22 @@ it("keeps the Hakusan sample out of the fixture home and redirects a stale sampl
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it("keeps each draft with its destination when switching the rehearsal selector", async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={["/hakusan-example"]}><App /></MemoryRouter>);
+  await user.click(await screen.findByRole("link", { name: "リハーサルを見る" }));
+  const first = await screen.findByRole("radio", { name: /白山施設0/ });
+  const second = screen.getByRole("radio", { name: /白山施設1/ });
+  expect(first).toBeChecked();
+  await user.type(screen.getByLabelText("白山施設0のメモ"), "入口を確認");
+  await user.click(second);
+  expect(second).toBeChecked();
+  expect(document.getElementById(second.getAttribute("aria-controls")!)).toHaveAttribute("data-selected", "true");
+  expect(screen.getByLabelText("白山施設1のメモ")).toHaveValue("");
+  await user.click(first);
+  expect(screen.getByLabelText("白山施設0のメモ")).toHaveValue("入口を確認");
+});
+
 it("preserves the saved note, rehearsal tasks and diagnosis when the same example is reopened", async () => {
   const user = userEvent.setup();
   render(<StrictMode><MemoryRouter><App /></MemoryRouter></StrictMode>);

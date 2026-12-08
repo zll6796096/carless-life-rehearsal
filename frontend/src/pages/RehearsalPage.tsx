@@ -1,12 +1,14 @@
 import { Share2, Volume2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { AsyncErrorState } from "../components/AsyncErrorState";
 import { MobileAppShell } from "../components/MobileAppShell";
 import { PilotNotice } from "../components/PilotNotice";
 import { useAppState } from "../state/AppState";
+import "../styles/rehearsal.css";
 import type { RehearsalTask } from "../types";
+import { statusLabels } from "../utils/labels";
 import { speakJapanese } from "../utils/speech";
 
 async function shareTask(task: RehearsalTask, setMessage: (value: string) => void) {
@@ -71,6 +73,15 @@ export function RehearsalPage() {
   const [loadError, setLoadError] = useState(false);
   const [shareMessage, setShareMessage] = useState("");
   const [sharedTaskId, setSharedTaskId] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState("");
+  const selectedTask = rehearsalTasks.find(task => task.id === selectedTaskId) ?? rehearsalTasks[0];
+  const taskList = useRef<HTMLDivElement>(null);
+
+  function selectTask(id: string) {
+    setSelectedTaskId(id);
+    const list = taskList.current;
+    if (list && list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: "start" });
+  }
 
   const loadRehearsals = useCallback(async () => {
     setLoading(true);
@@ -90,24 +101,42 @@ export function RehearsalPage() {
   }, [loadRehearsals, rehearsalTasks.length]);
 
   return (
-    <MobileAppShell title="リハーサル" className="rehearsal-screen" showHomeReturn>
+    <MobileAppShell title="リハーサル" className="desktop-flow rehearsal-screen" showHomeReturn>
       <section className="rehearsal-intro">
         <p className="main-message">まずは無理のない外出を1つだけ試しましょう。</p>
         {pilot ? <>
           <p className="info-note">指定日の練習候補です。各候補は別々の往復案です。記録はこのページを開いている間だけ保存され、再読み込み・条件変更で消えます。記録しても安全確認済みにはなりません。</p>
-          <details><summary>データと未確認事項</summary><PilotNotice fixture={fixture} /></details>
-          <Link to="/onboarding">日時・条件を変更して再診断</Link>
-          <p><Link to="/map">家族レポートで記録を確認</Link></p>
+          <div className="rehearsal-tools">
+            <details><summary>データと未確認事項</summary><PilotNotice fixture={fixture} /></details>
+            <Link to="/onboarding">日時・条件を変更して再診断</Link>
+            <p><Link to="/map">家族レポートで記録を確認</Link></p>
+          </div>
         </> : null}
         {loading ? <p className="loading-text">リハーサルを作っています</p> : null}
         {loadError ? <AsyncErrorState onRetry={() => void loadRehearsals()} /> : null}
         {!loading && !loadError && !rehearsalTasks.length ? <p role="status">練習できる経路が確認できません。日時や条件を変更して再診断してください。</p> : null}
-        <div className="task-list">
+        {selectedTask && <div className="rehearsal-workspace">
+          <fieldset className="rehearsal-destinations">
+            <legend>練習する行き先</legend>
+            {rehearsalTasks.map(task => (
+              <label key={task.id} className="rehearsal-choice">
+                <input type="radio" name="rehearsal-destination" value={task.id}
+                  checked={selectedTask.id === task.id} aria-controls={`card-${task.id}`}
+                  onChange={() => selectTask(task.id)} />
+                <span>
+                  <strong>{task.destination_name}</strong>
+                  <small>{statusLabels[task.source_status]}{rehearsalRecords[task.id] ? "・記録済み" : ""}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="task-list" ref={taskList}>
           {rehearsalTasks.map((task, taskIndex) => {
             const details = rehearsalDetails(task);
             return (
-              <article className="task-card" key={task.id}>
-                <h2>{task.title_ja}</h2>
+              <article className="task-card" key={task.id} id={`card-${task.id}`}
+                aria-labelledby={`title-${task.id}`} data-selected={selectedTask.id === task.id}>
+                <h2 id={`title-${task.id}`}>{task.title_ja}</h2>
                 {task.data_source === "routing_provider" ? <>
                   <p>検索条件（日本時間）・行きの出発：{details.departure}{task.outbound_departure ? " 以降" : ""}</p>
                   <p>帰りの出発：{task.return_departure ? japanDate(task.return_departure) + " 以降" : "未確認"}</p>
@@ -178,7 +207,8 @@ export function RehearsalPage() {
               </article>
             );
           })}
-        </div>
+          </div>
+        </div>}
       </section>
     </MobileAppShell>
   );
