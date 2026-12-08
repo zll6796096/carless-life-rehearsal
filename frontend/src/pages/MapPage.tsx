@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigationType } from "react-router-dom";
 import { PilotNotice } from "../components/PilotNotice";
 
 import { AsyncErrorState } from "../components/AsyncErrorState";
@@ -11,12 +11,17 @@ import { useAppState } from "../state/AppState";
 import "../styles/family-report.css";
 
 export function MapPage() {
+  const navigationType = useNavigationType();
   const { fixture, diagnosis, rehearsalTasks, ensureRehearsals, rehearsalRecords } = useAppState();
   const [loading, setLoading] = useState(!diagnosis);
   const [loadError, setLoadError] = useState(false);
   const pilot = fixture?.data_profile === "hakusan";
   const recordedTasks = rehearsalTasks.filter(task => rehearsalRecords[task.id]);
   const hasRecords = recordedTasks.length > 0;
+
+  useLayoutEffect(() => {
+    if (navigationType === "PUSH") document.scrollingElement?.scrollTo(0, 0);
+  }, [navigationType]);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
