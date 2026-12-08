@@ -105,49 +105,53 @@ export function DailyPage() {
   }
 
   return (
-    <MobileAppShell title="いつもの場所に行きたい" className="daily-screen" showHomeReturn>
+    <MobileAppShell title="いつもの場所に行きたい" className="desktop-flow daily-screen" showHomeReturn>
       <section className="daily-panel">
-        {pilot ? <>
+        {pilot ? <div className="daily-context">
           <p className="info-note">指定日時の練習です（今日の運行へ自動更新されません）。日本時間：行き {outboundDeparture.replace("T", " ")} ／ 帰り {returnDeparture.replace("T", " ")}。公開テスト地点からの計算です。</p>
           <p><Link to="/rehearsal">練習の記録・家族に共有</Link> · <Link to="/onboarding">日時・条件を変更して再診断</Link></p>
-        </> : null}
-        <button className="mic-button" type="button" onClick={() => void toggleListening()}>
-          <Mic aria-hidden="true" size={52} />
-          {listening ? "話し終わったら押す" : "マイクを押して話す"}
-        </button>
-        {permissionError ? <p className="warning-text">{permissionError}</p> : null}
-        {failedCategory ? (
-          <AsyncErrorState onRetry={() => void answerForCategory(failedCategory)} />
-        ) : null}
-        <p className="daily-answer" aria-live="polite">
-          {answer}
-        </p>
-        <div className="choice-grid destination-choices" role="group" aria-label="行き先を選ぶ">
-          {choices.map((command) => (
-            <button
-              className="choice-button"
-              key={command.category}
-              type="button"
-              onClick={() => void answerForCategory(command.category)}
-            >
-              {command.label}
+        </div> : null}
+        <section className="daily-inputs" aria-labelledby="daily-choices-title">
+          <h2 id="daily-choices-title">行き先を選ぶ</h2>
+          <button className="mic-button" type="button" onClick={() => void toggleListening()}>
+            <Mic aria-hidden="true" size={52} />
+            {listening ? "話し終わったら押す" : "マイクを押して話す"}
+          </button>
+          {permissionError ? <p className="warning-text">{permissionError}</p> : null}
+          <div className="choice-grid destination-choices" role="group" aria-label="行き先を選ぶ">
+            {choices.map((command) => (
+              <button
+                className="choice-button"
+                key={command.category}
+                type="button"
+                onClick={() => void answerForCategory(command.category)}
+              >
+                {command.label}
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="daily-guidance" aria-labelledby="daily-guidance-title">
+          <h2 id="daily-guidance-title">外出の案内</h2>
+          {failedCategory ? (
+            <AsyncErrorState onRetry={() => void answerForCategory(failedCategory)} />
+          ) : null}
+          <p className="daily-answer" aria-live="polite">{answer}</p>
+          <div className="button-row daily-tools" role="group" aria-label="補助操作">
+            <button className="icon-text-button" type="button" onClick={() => speakJapanese(answer)}>
+              <RotateCcw aria-hidden="true" size={26} />
+              もう一度
             </button>
-          ))}
-        </div>
-        <div className="button-row daily-tools" role="group" aria-label="補助操作">
-          <button className="icon-text-button" type="button" onClick={() => speakJapanese(answer)}>
-            <RotateCcw aria-hidden="true" size={26} />
-            もう一度
-          </button>
-          <button className="icon-text-button" type="button" onClick={shareAnswer}>
-            <Share2 aria-hidden="true" size={26} />
-            家族に共有
-          </button>
-          <button className="icon-text-button urgent" type="button" onClick={showHelp}>
-            <AlertTriangle aria-hidden="true" size={26} />
-            困った
-          </button>
-        </div>
+            <button className="icon-text-button" type="button" onClick={shareAnswer}>
+              <Share2 aria-hidden="true" size={26} />
+              家族に共有
+            </button>
+            <button className="icon-text-button urgent" type="button" onClick={showHelp}>
+              <AlertTriangle aria-hidden="true" size={26} />
+              困った
+            </button>
+          </div>
+        </section>
       </section>
     </MobileAppShell>
   );

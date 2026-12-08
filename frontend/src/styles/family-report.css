@@ -1,0 +1,83 @@
+.family-shell {
+  min-height: 100svh;
+  padding: 20px clamp(16px, 4vw, 64px) 64px;
+  color: var(--label);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.family-page { max-width: 80rem; margin-inline: auto; }
+.family-header {
+  display: grid;
+  gap: 14px;
+  padding-block: 14px 24px;
+  border-bottom: 1px solid var(--separator);
+}
+.family-header h1 { margin-bottom: 8px; font-size: clamp(1.875rem, 4vw, 3rem); line-height: 1.2; }
+.family-header p, .family-geography > p { margin: 0; color: var(--secondary-label); }
+.family-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
+.family-actions a, .family-skip-map, .family-shell .map-fallback a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-pressed);
+  text-underline-offset: .18em;
+}
+.family-actions .family-primary {
+  padding: 9px 16px;
+  gap: 12px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: white;
+  font-weight: 650;
+  text-decoration: none;
+}
+.family-actions .family-primary:hover { background: var(--accent-pressed); }
+.family-layout { display: grid; gap: 32px; padding-top: 24px; }
+.family-layout > * { min-width: 0; }
+.family-layout h2 { margin: 0 0 10px; font-size: clamp(1.4375rem, 2vw, 1.875rem); line-height: 1.35; }
+.family-layout h3 { margin: 0; font-size: 1.125rem; line-height: 1.5; }
+.family-geography .map-panel { margin: 6px 0 20px; }
+.family-geography .map-canvas { min-height: 0; height: clamp(15rem, 38vw, 24rem); }
+.family-geography .map-canvas[hidden] { display: none; }
+.family-geography .info-note { margin: 0; padding: 18px; font-weight: normal; }
+.family-geography .info-note p { margin: .65em 0 0; font-size: 1rem; }
+.family-shell .report-panel { padding: 0; border: 0; background: transparent; }
+.family-shell .report-columns {
+  gap: 10px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.family-status-column { display: grid; gap: 10px; align-content: start; }
+.family-status-group { min-width: 0; padding: 14px 16px; border-radius: 12px; background: var(--surface-muted); }
+.family-shell .report-list { margin: 6px 0 0; border: 0; border-radius: 0; }
+.family-shell .report-list li { padding: 9px 0; gap: 2px; }
+.family-shell .report-list span, .family-shell .muted { color: var(--secondary-label); }
+.family-shell .report-columns .muted { margin: 8px 0 0; }
+.family-shell .report-panel > h3, .family-records { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--separator); }
+.family-records p { margin: 6px 0 0; }
+.family-records article { margin-top: 14px; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--surface-muted); }
+.family-records h4 { margin: 0; font-size: 1.0625rem; }
+.family-note { white-space: pre-wrap; }
+.family-records + .report-columns { margin-top: 22px; }
+.family-layout[data-has-records="true"] .family-records { border-top: 0; margin-top: 0; padding-top: 0; }
+
+@media (min-width: 36rem) {
+  .family-shell .report-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 60rem) {
+  .family-shell { padding-inline: clamp(24px, 4vw, 64px); }
+  .family-header { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 32px; padding-block: 22px 30px; }
+  .family-actions { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .family-layout {
+    grid-template-areas: "geography report";
+    grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+    align-items: start;
+    column-gap: clamp(28px, 3.5vw, 56px);
+    padding-top: 32px;
+  }
+  .family-geography { grid-area: geography; padding-right: clamp(20px, 2.2vw, 32px); border-right: 1px solid var(--separator); }
+  .family-layout > .report-panel { grid-area: report; }
+  .family-shell .report-columns { gap: 12px; }
+}

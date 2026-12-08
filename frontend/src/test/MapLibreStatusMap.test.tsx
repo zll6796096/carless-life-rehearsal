@@ -6,6 +6,8 @@ import type { DemoFixture, FeasibilityResult } from "../types";
 
 const mapMocks = vi.hoisted(() => ({
   markerElements: [] as HTMLElement[],
+  mapEvents: new Map<string, (event: { originalEvent?: Event }) => void>(),
+  fitBounds: vi.fn(),
   mapCreates: vi.fn(),
   mapRemoves: vi.fn(),
   markerRemoves: vi.fn()
@@ -14,9 +16,13 @@ const mapMocks = vi.hoisted(() => ({
 vi.mock("../services/maplibre", () => {
   class FakeMap {
     constructor(options: { container: HTMLElement }) {
-      mapMocks.mapCreates();
+      mapMocks.mapCreates(options);
       options.container.append(document.createElement("canvas"));
     }
+    on(name: string, fn: (event: { originalEvent?: Event }) => void) {
+      mapMocks.mapEvents.set(name, fn);
+    }
+    fitBounds = mapMocks.fitBounds;
 
     remove() {
       mapMocks.mapRemoves();
@@ -101,10 +107,38 @@ describe("MapLibreStatusMap lifecycle", () => {
     expect(mapMocks.markerElements[0].title).toContain("公開テスト地点");
   });
   beforeEach(() => {
+    mapMocks.mapEvents.clear();
+    mapMocks.fitBounds.mockClear();
     mapMocks.mapCreates.mockClear();
     mapMocks.mapRemoves.mockClear();
     mapMocks.markerRemoves.mockClear();
     vi.stubGlobal("ResizeObserver", class ResizeObserver {});
+  });
+
+  it("frames only valid selected points and preserves manual zoom when the layout changes", async () => {
+    const { MapLibreStatusMap } = await import("../components/MapLibreStatusMap");
+    const invalid = { ...fixture.destinations[0], id: "invalid", lat: 91 };
+    render(<MapLibreStatusMap fixture={{...fixture, destinations: [...fixture.destinations, invalid]}}
+      results={[...results, {...results[0], destination_id: invalid.id}]} />);
+    await waitFor(() => expect(mapMocks.mapCreates).toHaveBeenCalledTimes(1));
+    expect(mapMocks.mapCreates.mock.calls[0][0]).toMatchObject({
+      bounds: [[139.76, 35.68], [139.767, 35.681]]
+    });
+    mapMocks.mapEvents.get("resize")?.({});
+    expect(mapMocks.fitBounds).toHaveBeenCalledTimes(1);
+    mapMocks.mapEvents.get("movestart")?.({ originalEvent: new Event("wheel") });
+    mapMocks.mapEvents.get("resize")?.({});
+    expect(mapMocks.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it("centers coincident coordinates without zooming in on an empty extent", async () => {
+    const { MapLibreStatusMap } = await import("../components/MapLibreStatusMap");
+    const destination = { ...fixture.destinations[0], lat: 0, lon: 0 };
+    render(<MapLibreStatusMap fixture={{...fixture, home_location: {...fixture.home_location, lat: 0, lon: 0}, destinations: [destination]}} results={results} />);
+    await waitFor(() => expect(mapMocks.mapCreates).toHaveBeenCalledTimes(1));
+    const options = mapMocks.mapCreates.mock.calls[0][0];
+    expect(options.center).toEqual([0, 0]);
+    expect(options.bounds).toBeUndefined();
   });
 
   it("keeps one map instance under StrictMode and removes it on unmount", async () => {

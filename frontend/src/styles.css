@@ -864,6 +864,80 @@ p {
   height: 20px;
 }
 
+.daily-inputs,
+.daily-guidance {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.daily-panel h2 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.daily-context p:last-child { margin-bottom: 0; }
+.daily-context a { color: var(--accent-pressed); text-underline-offset: .2em; }
+
+@media (min-width: 60rem) {
+  .mobile-shell.desktop-flow {
+    --flow-width: 90rem;
+    --flow-gutter: clamp(1.5rem, 4vw, 4rem);
+  }
+
+  .desktop-flow .app-header {
+    padding: 1.5rem var(--flow-gutter) 1.75rem;
+    background: transparent;
+  }
+
+  .desktop-flow .app-header h1 {
+    font-size: clamp(2.25rem, 3.3vw, 3rem);
+    line-height: 1.3;
+  }
+
+  .desktop-flow .app-content {
+    padding: 2rem var(--flow-gutter) 4rem;
+  }
+
+  .daily-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: start;
+    gap: 1.75rem clamp(2rem, 4vw, 4rem);
+  }
+
+  .daily-context {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 2rem;
+  }
+
+  .daily-context p { margin: 0; }
+  .daily-context a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  .daily-panel h2 { font-size: 1.625rem; }
+  .daily-panel .destination-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .daily-guidance {
+    padding: clamp(1.25rem, 2.5vw, 2.5rem);
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  .daily-answer {
+    min-height: 8rem;
+    padding: 1.25rem 0;
+    border: 0;
+    border-radius: 0;
+    border-block: 1px solid var(--separator);
+    background: transparent;
+    line-height: 1.8;
+  }
+}
+
 .map-panel {
   margin: 24px 0;
   overflow: hidden;

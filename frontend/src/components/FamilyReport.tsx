@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Destination, FeasibilityResult, RehearsalTask } from "../types";
 import { categoryLabels } from "../utils/labels";
 
@@ -19,35 +20,40 @@ function ReportList({ items }: { items: FeasibilityResult[] }) {
   );
 }
 
+function ReportGroup({ title, items }: { title: string; items: FeasibilityResult[] }) {
+  return <div className="family-status-group">
+    <h3>{title}</h3>
+    <ReportList items={items} />
+  </div>;
+}
+
 export function FamilyReport({
   results,
-  nextTasks
+  nextTasks,
+  hasRecords,
+  children
 }: {
   home?: Destination | null;
   results: FeasibilityResult[];
   nextTasks: RehearsalTask[];
+  hasRecords: boolean;
+  children?: ReactNode;
 }) {
   return (
     <section className="report-panel" aria-labelledby="family-report-title">
-      <h2 id="family-report-title">家族向けレポート</h2>
+      <h2 id="family-report-title" tabIndex={-1}>家族向けレポート</h2>
+      {hasRecords && children}
       <div className="report-columns">
-        <div>
-          <h3>希望条件内の行き先</h3>
-          <ReportList items={groupByStatus(results, "ok")} />
+        <div className="family-status-column">
+          <ReportGroup title="支援が必要な場所" items={groupByStatus(results, "support_needed")} />
+          <ReportGroup title="データ不足" items={groupByStatus(results, "unknown")} />
         </div>
-        <div>
-          <h3>条件付きの場所</h3>
-          <ReportList items={groupByStatus(results, "caution")} />
-        </div>
-        <div>
-          <h3>支援が必要な場所</h3>
-          <ReportList items={groupByStatus(results, "support_needed")} />
-        </div>
-        <div>
-          <h3>データ不足</h3>
-          <ReportList items={groupByStatus(results, "unknown")} />
+        <div className="family-status-column">
+          <ReportGroup title="条件付きの場所" items={groupByStatus(results, "caution")} />
+          <ReportGroup title="希望条件内の行き先" items={groupByStatus(results, "ok")} />
         </div>
       </div>
+      {!hasRecords && children}
       <h3>次のリハーサル候補</h3>
       {nextTasks.length ? (
         <ul className="report-list">
