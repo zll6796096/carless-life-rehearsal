@@ -32,7 +32,7 @@ export function FamilyReport({
       <h2 id="family-report-title">家族向けレポート</h2>
       <div className="report-columns">
         <div>
-          <h3>自力で行ける場所</h3>
+          <h3>希望条件内の行き先</h3>
           <ReportList items={groupByStatus(results, "ok")} />
         </div>
         <div>

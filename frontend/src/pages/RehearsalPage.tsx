@@ -109,8 +109,9 @@ export function RehearsalPage() {
               <article className="task-card" key={task.id}>
                 <h2>{task.title_ja}</h2>
                 {task.data_source === "routing_provider" ? <>
-                  <p>日本時間・行きの出発：{details.departure}</p>
-                  <p>帰りの出発：{task.return_departure ? japanDate(task.return_departure) : "未確認"}</p>
+                  <p>検索条件（日本時間）・行きの出発：{details.departure}{task.outbound_departure ? " 以降" : ""}</p>
+                  <p>帰りの出発：{task.return_departure ? japanDate(task.return_departure) + " 以降" : "未確認"}</p>
+                  <p className="muted">乗車・降車時刻は指定日の時刻表に基づく予定です。当日の遅れや運休は反映されません。</p>
                 </> : <p className="departure-label">出発目安: {details.departure}</p>}
                 <dl className="outing-memo">
                   <div>
@@ -169,7 +170,10 @@ export function RehearsalPage() {
                     <button className="icon-text-button" type="button" aria-label={`${task.destination_name}：支援が必要と記録`}
                       onClick={() => recordRehearsal(task.id, "needs_support", notes[task.id] ?? rehearsalRecords[task.id]?.note ?? "")}>支援が必要と記録</button>
                   </div>
-                  {rehearsalRecords[task.id] ? <p role="status">記録済み：{rehearsalRecords[task.id].outcome === "completed" ? "練習完了（自己申告）" : "支援が必要"}</p> : null}
+                  {rehearsalRecords[task.id] ? <>
+                    <p role="status">記録済み：{rehearsalRecords[task.id].outcome === "completed" ? "練習完了（自己申告）" : "支援が必要"}</p>
+                    <p><Link to="/map">この記録を家族レポートで見る</Link></p>
+                  </> : null}
                 </section> : null}
               </article>
             );

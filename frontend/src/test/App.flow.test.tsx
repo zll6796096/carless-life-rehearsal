@@ -69,7 +69,7 @@ const demoFixture = {
 
 const diagnosis = {
   life_score: 75,
-  summary_ja: "車なし生活は一部成立します。注意点を確認しながら試せます。",
+  summary_ja: "選んだ行き先に支援が必要な場所があります。",
   data_confidence: 0.75,
   data_source: "fixture",
   next_recommended_action: "まずはみどりスーパーへの短いリハーサルから始めてください。",
@@ -306,7 +306,7 @@ describe("main frontend flow", () => {
     );
 
     expect(screen.getByText("診断しています")).toBeInTheDocument();
-    expect(await screen.findByText("車なし生活は一部成立します")).toBeInTheDocument();
+    expect(await screen.findByText("選んだ行き先に支援が必要な場所があります。")).toBeInTheDocument();
     expect(screen.getByText("まずはスーパーへのリハーサルから始めましょう")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "自分で行けそう" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "注意して行く" })).toBeInTheDocument();
@@ -439,7 +439,7 @@ describe("main frontend flow", () => {
 
     expect(await screen.findByRole("heading", { name: "家族・支援者向け" })).toBeInTheDocument();
     expect(screen.getByText("家族向けレポート")).toBeInTheDocument();
-    expect(screen.getByText("自力で行ける場所")).toBeInTheDocument();
+    expect(screen.getByText("希望条件内の行き先")).toBeInTheDocument();
     expect(screen.getByText("支援が必要な場所")).toBeInTheDocument();
   });
 
@@ -475,7 +475,7 @@ describe("main frontend flow", () => {
       </StrictMode>
     );
 
-    expect(await screen.findByText("自力で行ける場所")).toBeInTheDocument();
+    expect(await screen.findByText("希望条件内の行き先")).toBeInTheDocument();
     await waitFor(() => {
       const urls = fetchSpy.mock.calls.map(([input]) => String(input));
       expect(urls.filter((url) => url.includes("/fixtures/demo"))).toHaveLength(1);

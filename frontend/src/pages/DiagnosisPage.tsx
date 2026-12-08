@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { MobileAppShell } from "../components/MobileAppShell";
+import { EditorialShell } from "../components/EditorialShell";
+import { AsyncErrorState } from "../components/AsyncErrorState";
+import { DeveloperContact } from "../components/DeveloperContact";
 import { AppleDiagnosisSummary } from "../components/AppleDiagnosisSummary";
 import { useAppState } from "../state/AppState";
 import "../styles/apple-web.css";
@@ -9,6 +11,7 @@ export function DiagnosisPage() {
   const { diagnosis, ensureDiagnosis, fixture, outboundDeparture, returnDeparture } = useAppState();
   const [loading, setLoading] = useState(!diagnosis);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (diagnosis) return;
@@ -19,19 +22,17 @@ export function DiagnosisPage() {
       .catch(() => { if (active) setError("診断できませんでした。目的地と出発日時を確認してください。設定が正しい場合は経路サービスが利用できない可能性があります。"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [diagnosis, ensureDiagnosis]);
+  }, [diagnosis, ensureDiagnosis, attempt]);
 
   return (
-    <MobileAppShell title="診断結果" className="apple-web apple-diagnosis" showHomeReturn
-      bottom={diagnosis ? <div className="apple-dock-content">
-        <Link className="large-button primary" to="/rehearsal">リハーサルを見る</Link>
-        <p>練習の記録は、安全性の保証ではありません</p>
-      </div> : undefined}>
-      {loading ? <p className="loading-text" role="status">診断しています</p> : null}
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
+    <EditorialShell diagnosis>
+      <h1 className="editorial-page-label">診断結果</h1>
+      {loading && !diagnosis ? <p className="loading-text" role="status">診断しています</p> : null}
+      {error && !diagnosis ? <AsyncErrorState message={error} onRetry={() => setAttempt(value => value + 1)} /> : null}
       {!diagnosis && <Link to="/onboarding">条件・出発日時を設定し直す</Link>}
       {diagnosis && <AppleDiagnosisSummary diagnosis={diagnosis} fixture={fixture}
         outboundDeparture={outboundDeparture} returnDeparture={returnDeparture} />}
-    </MobileAppShell>
+      <DeveloperContact />
+    </EditorialShell>
   );
 }

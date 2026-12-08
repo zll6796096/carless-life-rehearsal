@@ -1,5 +1,6 @@
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -97,7 +98,8 @@ it("requires Japan-time dates and sends pilot coordinates without mocks", async 
   await user.type(screen.getByLabelText("白山施設0のメモ"), "入口に段差、同行を相談");
   await user.click(screen.getByRole("button", { name: "白山施設0：支援が必要と記録" }));
   expect(screen.getByText(/記録済み：支援が必要/)).toBeInTheDocument();
-  await user.click(screen.getByRole("link", { name: "家族レポートで記録を確認" }));
+  expect(screen.getByRole("link", { name: "家族レポートで記録を確認" })).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "この記録を家族レポートで見る" }));
   expect(await screen.findByText("入口に段差、同行を相談")).toBeInTheDocument();
   await user.click(screen.getByRole("link", { name: "ホームへ戻る" }));
   await user.click(screen.getByRole("link", { name: "今日はどこかに行きたい" }));
@@ -151,4 +153,141 @@ it("invalidates cached results and discards a response from superseded dates", a
   await act(async () => { resolve(Response.json(diagnosis)); await pending; });
   expect(await pending).toBeInstanceOf(Error);
   expect(result.current.diagnosis).toBeNull();
+});
+
+it("runs the published example in one click and restores all six destinations after a custom diagnosis", async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><App /></MemoryRouter>);
+  const contact = () => screen.getByRole("link", { name: /お問い合わせ/ });
+  expect(contact()).toHaveAttribute("href", "mailto:zll6796096@gmail.com");
+  await user.click(screen.getByRole("link", { name: "車なし生活を確認する" }));
+  await screen.findByText(/ご自宅の診断ではありません/);
+  await user.click(screen.getByRole("button", { name: "次へ" }));
+  await user.click(screen.getByRole("button", { name: /白山施設0/ }));
+  await user.click(screen.getByRole("button", { name: "次へ" }));
+  await user.click(screen.getByRole("button", { name: "5分くらい" }));
+  await user.click(screen.getByRole("button", { name: "次へ" }));
+  await user.click(screen.getByRole("button", { name: "乗り換えなしがよい" }));
+  await user.click(screen.getByRole("button", { name: "次へ" }));
+  await user.type(screen.getByLabelText("行きの出発日時（日本時間）"), "2026-09-09T08:00");
+  await user.type(screen.getByLabelText("帰りの出発日時（日本時間）"), "2026-09-09T13:00");
+  await user.click(screen.getByRole("button", { name: "診断する" }));
+  await screen.findByText(/データ充足度：49%/);
+  await user.click(screen.getByRole("link", { name: "ホームへ戻る" }));
+  await user.click(screen.getByRole("link", { name: "白山市の例を試す" }));
+  await screen.findByText(/データ充足度：49%/);
+  const calls = fetchMock.mock.calls.filter(call => String(call[0]).endsWith("/diagnosis/run"));
+  expect(calls).toHaveLength(2);
+  const example = JSON.parse(calls[1][1].body);
+  expect(example).toMatchObject({
+    data_profile: "hakusan", home_location: fixture.home_location, destinations: fixture.destinations,
+    default_mobility_profile: { walk_minutes: 15, max_transfers: 1, max_wait_minutes: 30, avoid_stairs: true },
+    outbound_departure: "2026-09-08T06:50:00+09:00", return_departure: "2026-09-08T11:00:00+09:00",
+    mock_transport_results: {}
+  });
+  expect(contact()).toHaveAttribute("href", "mailto:zll6796096@gmail.com");
+  await user.click(screen.getByRole("link", { name: "ホームへ戻る" }));
+  await user.click(screen.getByRole("link", { name: "データ確認" }));
+  expect(contact()).toHaveAttribute("href", "mailto:zll6796096@gmail.com");
+});
+
+it("retries the sample if the pilot fixture or diagnosis service is temporarily unavailable", async () => {
+  const user = userEvent.setup();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  render(<MemoryRouter><App /></MemoryRouter>);
+  await user.click(screen.getByRole("link", { name: "白山市の例を試す" }));
+  await screen.findByRole("alert");
+  fetchMock.mockResolvedValueOnce(Response.json(fixture)).mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await user.click(screen.getByRole("button", { name: "もう一度試す" }));
+  await screen.findByRole("heading", { name: "診断結果" });
+  await screen.findByRole("alert");
+  await user.click(screen.getByRole("button", { name: "もう一度試す" }));
+  await screen.findByText(/データ充足度：49%/);
+});
+
+it("invalidates a previous diagnosis and rehearsal notes when the stairs preference changes", async () => {
+  const { result } = renderHook(() => useAppState(), { wrapper: AppStateProvider });
+  await act(async () => { await result.current.ensureFixture(); });
+  act(() => result.current.applyHakusanExample(fixture));
+  await act(async () => { await result.current.ensureRehearsals(); });
+  act(() => result.current.recordRehearsal(tasks[0].id, "completed", "メモ"));
+  act(() => result.current.setAvoidStairs(true));
+  act(() => result.current.setDepartures("2026-09-08T06:50", "2026-09-08T11:00"));
+  expect(result.current.rehearsalRecords[tasks[0].id]?.note).toBe("メモ");
+  act(() => result.current.setAvoidStairs(false));
+  expect(result.current.diagnosis).toBeNull();
+  expect(result.current.rehearsalRecords).toEqual({});
+  await act(async () => { await result.current.ensureDiagnosis(); });
+  const calls = fetchMock.mock.calls;
+  const payload = JSON.parse(calls[calls.length - 1][1].body);
+  expect(payload.default_mobility_profile.avoid_stairs).toBe(false);
+});
+
+it("fails closed and retries when the pilot endpoint returns demo data", async () => {
+  const user = userEvent.setup();
+  fetchMock.mockResolvedValueOnce(Response.json({ ...fixture, data_profile: "demo" }));
+  render(<MemoryRouter initialEntries={["/hakusan-example"]}><App /></MemoryRouter>);
+  await screen.findByRole("alert");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fetchMock.mockResolvedValueOnce(Response.json(fixture))
+    .mockResolvedValueOnce(Response.json({ ...diagnosis, data_source: "fixture" }));
+  await user.click(screen.getByRole("button", { name: "もう一度試す" }));
+  await screen.findByRole("heading", { name: "診断結果" });
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/データ充足度：49%/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "もう一度試す" }));
+  await screen.findByText(/データ充足度：49%/);
+});
+
+it("keeps manual setup active if the user leaves the example while data is loading", async () => {
+  const user = userEvent.setup();
+  let resolve!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+  render(<MemoryRouter initialEntries={["/hakusan-example"]}><App /></MemoryRouter>);
+  await user.click(screen.getByRole("link", { name: "ホームへ戻る" }));
+  await user.click(screen.getByRole("link", { name: "車なし生活を確認する" }));
+  await act(async () => resolve(Response.json(fixture)));
+  await screen.findByText(/ご自宅の診断ではありません/);
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: "次へ" }));
+  expect(screen.getByLabelText("行きの出発日時（日本時間）")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "診断する" })).toBeDisabled();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the Hakusan sample out of the fixture home and redirects a stale sample link", async () => {
+  vi.stubEnv("VITE_DATA_PROFILE", "demo");
+  render(<MemoryRouter initialEntries={["/hakusan-example"]}><App /></MemoryRouter>);
+  await screen.findByRole("link", { name: "車なし生活を確認する" });
+  expect(screen.queryByRole("link", { name: "白山市の例を試す" })).not.toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("preserves the saved note, rehearsal tasks and diagnosis when the same example is reopened", async () => {
+  const user = userEvent.setup();
+  render(<StrictMode><MemoryRouter><App /></MemoryRouter></StrictMode>);
+  await user.click(screen.getByRole("link", { name: "白山市の例を試す" }));
+  await user.click(await screen.findByRole("link", { name: "リハーサルを見る" }));
+  await user.type(await screen.findByLabelText("白山施設0のメモ"), "家族と入口を確認");
+  await user.click(screen.getByRole("button", { name: "白山施設0：支援が必要と記録" }));
+  await user.click(screen.getByRole("link", { name: "ホームへ戻る" }));
+  await user.click(screen.getByRole("link", { name: "白山市の例を試す" }));
+  await user.click(await screen.findByRole("link", { name: "リハーサルを見る" }));
+  expect(await screen.findByLabelText("白山施設0のメモ")).toHaveValue("家族と入口を確認");
+  expect(screen.getByText(/記録済み：支援が必要/)).toBeVisible();
+  for (const path of ["/fixtures/hakusan", "/diagnosis/run", "/rehearsals/generate"]) {
+    expect(fetchMock.mock.calls.filter(call => String(call[0]).endsWith(path))).toHaveLength(1);
+  }
+});
+
+it("can retry an incomplete pilot catalog without accepting a duplicate category as the sixth destination", async () => {
+  const user = userEvent.setup();
+  fetchMock.mockResolvedValueOnce(Response.json({
+    ...fixture, destinations: fixture.destinations.map((d, index) => index === 5 ? { ...d, category: "station" } : d)
+  }));
+  render(<StrictMode><MemoryRouter initialEntries={["/hakusan-example"]}><App /></MemoryRouter></StrictMode>);
+  await screen.findByRole("alert");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "もう一度試す" }));
+  await screen.findByRole("link", { name: "リハーサルを見る" });
+  expect(fetchMock.mock.calls.filter(call => String(call[0]).endsWith("/fixtures/hakusan"))).toHaveLength(2);
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { HomeReturnLink } from "../components/HomeReturnLink";
+import { DeveloperContact } from "../components/DeveloperContact";
 import { getDataQualityReport, isHakusanPilot } from "../services/api";
 import { useAppState } from "../state/AppState";
 import { PilotNotice } from "../components/PilotNotice";
@@ -38,6 +39,7 @@ export function DataQualityPage() {
         ) : (
           <p>{error || "データ確認を読み込んでいます"}</p>
         )}
+        <DeveloperContact />
       </section>
     </main>
   );

@@ -68,6 +68,7 @@ export type FeasibilityResult = {
   reasons_ja: string[];
   outbound_summary_ja?: string | null;
   return_summary_ja?: string | null;
+  missed_connection_ja?: string | null;
   warnings: DataQualityWarning[];
 };
 

@@ -1,10 +1,19 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from math import ceil, isfinite
 from typing import Any
 
 import httpx
 
-from app.domain.models import Destination, HomeLocation, MobilityProfile, TripLeg, TripPlanResult
+from app.domain.models import (
+    Destination,
+    HomeLocation,
+    LaterBus,
+    MobilityProfile,
+    TripLeg,
+    TripPlanResult,
+)
+
+JAPAN = timezone(timedelta(hours=9))
 
 
 class OTPRoutingProvider:
@@ -51,7 +60,7 @@ class OTPRoutingProvider:
         if not self.graphql_url or not self.allowed_route_ids:
             return _unavailable("経路サービスの設定が不足しているため判定不能です。")
         try:
-            _date(departure_time)
+            requested = _date(departure_time).astimezone(JAPAN)
             if direction not in {"outbound", "return"}:
                 raise ValueError("invalid direction")
             start = _location(origin.name, origin.lat, origin.lon)
@@ -78,7 +87,8 @@ class OTPRoutingProvider:
                     )
             response.raise_for_status()
             payload = response.json()
-            if payload.get("errors"):
+            errors = payload.get("errors") or []
+            if any("nextLegs" not in (error.get("path") or []) for error in errors):
                 raise ValueError("GraphQL errors")
             connection = payload["data"]["planConnection"]
             routing_errors = connection.get("routingErrors") or []
@@ -87,7 +97,13 @@ class OTPRoutingProvider:
             edges = connection["edges"]
             if not edges:
                 raise ValueError("no itinerary")
-            plans = [_parse_itinerary(e["node"], self.allowed_route_ids) for e in edges]
+            plans = []
+            for edge in edges:
+                itinerary = edge["node"]
+                candidate = _parse_itinerary(itinerary, self.allowed_route_ids)
+                if not errors:
+                    candidate.later_bus = _later_bus(itinerary["legs"], candidate, profile)
+                plans.append(candidate)
             if routing_errors and any(leg.mode != "WALK" for plan in plans for leg in plan.legs):
                 raise ValueError("unexpected transit with walking-only notice")
             plan = min(
@@ -100,6 +116,17 @@ class OTPRoutingProvider:
                 ),
             )
             plan.option_count = len(plans)
+            start = _date(plan.legs[0].start_time).astimezone(JAPAN)
+            end = _date(plan.legs[-1].end_time).astimezone(JAPAN)
+            minutes_before_departure = int((start - requested).total_seconds() // 60)
+            gap = (
+                f"（検索時刻 {requested:%m/%d %H:%M} から出発まで約{minutes_before_departure}分）"
+                if minutes_before_departure > 0
+                else ""
+            )
+            plan.summary_ja = (
+                f"出発予定 {start:%m/%d %H:%M}{gap}、到着予定 {end:%m/%d %H:%M}。" + plan.summary_ja
+            )
             if profile.avoid_stairs:
                 plan.summary_ja += " 階段の有無や建物入口の通行条件は未確認です。"
             return plan
@@ -124,6 +151,91 @@ def _number(value: Any) -> float:
     if not isfinite(value) or value < 0:
         raise ValueError("invalid value")
     return float(value)
+
+
+def _boarding_text(leg: dict[str, Any]) -> str:
+    route = leg["route"]
+    name = route.get("shortName") or route.get("longName") or "路線名未確認"
+    headsign = leg.get("headsign")
+    label = f"{name}（行先表示：{headsign}）" if headsign else name
+    start = _date(leg["start"]["scheduledTime"]).astimezone(JAPAN).strftime("%m/%d %H:%M")
+    end = _date(leg["end"]["scheduledTime"]).astimezone(JAPAN).strftime("%m/%d %H:%M")
+    origin = leg["from"].get("name") or "乗車停留所未確認"
+    destination = leg["to"].get("name") or "降車停留所未確認"
+    return f"{label}：{start} {origin}で乗車、{end} {destination}で降車。"
+
+
+def _bus_section(leg: dict[str, Any]) -> tuple[str, ...]:
+    return (
+        leg["route"]["gtfsId"],
+        leg["trip"]["pattern"]["code"],
+        leg["from"]["stop"]["gtfsId"],
+        leg["to"]["stop"]["gtfsId"],
+    )
+
+
+def _later_bus(
+    legs: list[dict[str, Any]],
+    plan: TripPlanResult,
+    profile: MobilityProfile,
+) -> LaterBus | None:
+    buses = [leg for leg in legs if leg["mode"] == "BUS"]
+    # A later bus on one leg alone cannot establish onward transfers.
+    if len(buses) != 1 or plan.walk_minutes > profile.walk_minutes:
+        return None
+    bus = buses[0]
+    try:
+        section = _bus_section(bus)
+        trip_id = bus["trip"]["gtfsId"]
+        if not all(section) or not trip_id:
+            return None
+    except (KeyError, TypeError):
+        return None
+    start = _date(bus["start"]["scheduledTime"]).astimezone(JAPAN)
+    end = _date(bus["end"]["scheduledTime"])
+    egress = _date(plan.legs[-1].end_time) - end
+    if egress < timedelta(0):
+        return None
+    next_legs = bus.get("nextLegs")
+    if not isinstance(next_legs, list):
+        return None
+    candidates = []
+    for leg in next_legs:
+        try:
+            if (
+                leg["mode"] != "BUS"
+                or _bus_section(leg) != section
+                or not leg["trip"]["gtfsId"]
+                or leg["trip"]["gtfsId"] == trip_id
+                or leg["pickupType"] != "SCHEDULED"
+                or leg["dropoffType"] != "SCHEDULED"
+            ):
+                continue
+            departure = _date(leg["start"]["scheduledTime"]).astimezone(JAPAN)
+            arrival = _date(leg["end"]["scheduledTime"])
+            delay = departure - start
+            if (
+                departure.date() != start.date()
+                or arrival <= departure
+                or not timedelta(0) < delay <= timedelta(minutes=profile.max_wait_minutes)
+                or not leg["from"]["name"]
+                or not leg["to"]["name"]
+            ):
+                continue
+            minutes_later = ceil(delay.total_seconds() / 60)
+            candidates.append(
+                (
+                    departure,
+                    LaterBus(
+                        summary_ja=f"同じ停留所・同じ方面の後続便（{minutes_later}分後）。"
+                        + _boarding_text(leg),
+                        destination_arrival=arrival + egress,
+                    ),
+                )
+            )
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    return min(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
 def _parse_itinerary(itinerary: dict[str, Any], allowed: frozenset[str]) -> TripPlanResult:
@@ -166,6 +278,8 @@ def _parse_itinerary(itinerary: dict[str, Any], allowed: frozenset[str]) -> Trip
     if not transfers.is_integer():
         raise ValueError("invalid transfers")
     route_name = " / ".join(dict.fromkeys(names)) or None
+    boarding = "".join(_boarding_text(leg) for leg in itinerary["legs"] if leg["mode"] == "BUS")
+    travel = f"バスの予定時刻（日本時間）：{boarding}" if boarding else "徒歩のみ。"
     return TripPlanResult(
         provider="otp",
         available=True,
@@ -174,7 +288,7 @@ def _parse_itinerary(itinerary: dict[str, Any], allowed: frozenset[str]) -> Trip
         wait_minutes=wait,
         transfers=int(transfers),
         route_name=route_name,
-        summary_ja=f"徒歩{walk}分、待ち時間{wait}分の経路です。",
+        summary_ja=f"{travel}徒歩{walk}分、経路内の待ち時間{wait}分です。",
         legs=legs,
         accessibility_verified=False,
     )
@@ -205,11 +319,19 @@ query Plan($origin: PlanLabeledLocationInput!, $destination: PlanLabeledLocation
     edges { node {
       duration walkTime waitingTime numberOfTransfers
       legs {
-        mode duration start { scheduledTime } end { scheduledTime }
-        route { gtfsId shortName longName }
-        from { name } to { name }
+        duration
+        ...BusSchedule
+        nextLegs(numberOfLegs: 12, originModesWithParentStation: [],
+                 destinationModesWithParentStation: []) { ...BusSchedule }
       }
     } }
   }
+}
+fragment BusSchedule on Leg {
+  mode headsign pickupType dropoffType
+  start { scheduledTime } end { scheduledTime }
+  route { gtfsId shortName longName }
+  trip { gtfsId pattern { code } }
+  from { name stop { gtfsId } } to { name stop { gtfsId } }
 }
 """

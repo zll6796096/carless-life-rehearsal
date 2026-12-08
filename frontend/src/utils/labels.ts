@@ -16,12 +16,6 @@ export const statusLabels: Record<FeasibilityStatus, string> = {
   unknown: "判定不能"
 };
 
-export function plainLifeScore(score: number): string {
-  if (score >= 80) return "車なし生活はおおむね成立します";
-  if (score >= 60) return "車なし生活は一部成立します";
-  return "車なし生活には支援が必要です";
-}
-
 export function elderlyNextAction(results: FeasibilityResult[]): string {
   const preferred =
     results.find(
@@ -31,7 +25,9 @@ export function elderlyNextAction(results: FeasibilityResult[]): string {
     results.find((item) => item.status === "ok" || item.status === "caution");
 
   if (!preferred) {
-    return "家族や支援者と一緒に確認しましょう";
+    return results.some(item => item.status === "support_needed")
+      ? "家族や支援者と一緒に確認しましょう"
+      : "行き先や日時を見直して、経路を確認しましょう";
   }
 
   return `まずは${categoryLabels[preferred.category]}へのリハーサルから始めましょう`;

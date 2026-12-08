@@ -1,54 +1,54 @@
-import { ChevronRight, ClipboardList, Database, MapPinned, Route } from "lucide-react";
+import { ChevronRight, ClipboardList, Info, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { MobileAppShell } from "../components/MobileAppShell";
+import { EditorialShell } from "../components/EditorialShell";
+import { DeveloperContact } from "../components/DeveloperContact";
 import { isHakusanPilot } from "../services/api";
 import "../styles/apple-web.css";
 
 export function HomePage() {
   const pilot = isHakusanPilot();
-  return <MobileAppShell title="車なし生活リハーサル" className="apple-web apple-home"
-    bottom={<div className="apple-dock-content">
-      <Link className="large-button primary" to="/onboarding">
-        <ClipboardList aria-hidden="true" size={22} />車なし生活を確認する
-        <ChevronRight aria-hidden="true" size={20} />
-      </Link>
-      {pilot && <p>自動的に今日の運行へ更新されません</p>}
-    </div>}>
-    <section aria-label="はじめる">
-      <h2 className="apple-hero-title">車がなくても、<br />いつもの暮らしを。</h2>
-      <p className="apple-lead">免許を返す前に。<br />お買い物や通院の往復を、<br />ひとつずつ確かめてみましょう。</p>
-      <div className="apple-scene" aria-hidden="true">
-        <svg viewBox="0 0 340 130" fill="none">
-          <ellipse cx="171" cy="104" rx="143" ry="19" fill="#e5ece1" />
-          <path d="M53 96h70c35 0 16-43 65-43h81" stroke="#a0b89c" strokeWidth="2" strokeDasharray="3 6" />
-          <g stroke="#62846b" fill="#fff" strokeWidth="2">
-            <path d="m26 62 28-23 28 23v36H26Z" /><path d="M46 98V77h17v21" />
-            <rect x="239" y="21" width="61" height="70" rx="14" />
-            <path d="M246 42h47v25h-47Z" fill="#edf3e8" />
-            <path d="M250 30h38M248 90v7m43-7v7" /><circle cx="250" cy="79" r="2" /><circle cx="289" cy="79" r="2" />
-          </g>
-          <circle cx="167" cy="81" r="18" fill="#176b55" />
-          <path d="m160 82 5 5 10-12" stroke="#fff" strokeWidth="2.5" />
-        </svg>
+  return <EditorialShell>
+    <section className="editorial-home-grid" aria-label="はじめる">
+      <div className="editorial-home-copy">
+        <h2 className="apple-hero-title">車がなくても、<br />いつもの暮らしを。</h2>
+        <p className="apple-lead">免許を返す前に。<br />お買い物や通院の往復を、<br />ひとつずつ確かめてみましょう。</p>
       </div>
-      {pilot && <aside className="apple-location" aria-label="試用地域">
-        <span>白山市で試す · 公開テスト地点</span>
-        <strong>白山市の公開テスト地点</strong>
-        <p>ご自宅からの診断ではありません。<br />日時を指定して、静的時刻表で確認します。</p>
-      </aside>}
-      <div className="apple-group"><Link className="apple-row" to="/daily">
-        <Route aria-hidden="true" size={22} /><span>今日はどこかに行きたい</span>
-        <ChevronRight className="apple-row-chevron" aria-hidden="true" size={20} />
-      </Link></div>
-      <section aria-label="家族・支援者の方へ">
-        <h3 className="apple-section-title">家族・支援者の方へ</h3>
-        <div className="apple-group">
-        <Link className="apple-row" to="/map"><MapPinned aria-hidden="true" size={22} />
-          <span>家族向けレポート</span><ChevronRight className="apple-row-chevron" aria-hidden="true" size={20} /></Link>
-        <Link className="apple-row" to="/data-quality"><Database aria-hidden="true" size={22} />
-          <span>データ確認</span><ChevronRight className="apple-row-chevron" aria-hidden="true" size={20} /></Link>
-        </div>
-      </section>
+      <figure className="editorial-photo">
+        <img src="/images/editorial-bus-stop.webp" width="1402" height="1122"
+          fetchPriority="high" alt="住宅街のバス停に停まる小さなバスのイメージ。実際の試用地域の写真ではありません。" />
+        <figcaption>イメージ</figcaption>
+      </figure>
+      <div className="editorial-home-action">
+        <Link className="large-button primary editorial-primary" to="/onboarding">
+          <ClipboardList aria-hidden="true" size={24} />車なし生活を確認する
+          <ChevronRight aria-hidden="true" size={20} />
+        </Link>
+        {pilot && <>
+          <Link className="editorial-example-action" to="/hakusan-example">
+            白山市の例を試す<ChevronRight aria-hidden="true" size={20} />
+          </Link>
+          <p className="editorial-example-note">2026年9月8日の時刻表で、公開テスト地点から6か所への往復を確認します。</p>
+        </>}
+      </div>
+      <div className="editorial-home-context">
+        <aside className="editorial-location" aria-label="試用地域">
+          <Info aria-hidden="true" size={25} />
+          <div><h3>{pilot ? "白山市の公開テスト地点" : "デモデータで試す"}</h3>
+            <p>{pilot ? <>ご自宅からの診断ではありません。<br />日時を指定して、静的時刻表で確認します。</>
+              : <>架空の地域・経路を使った体験です。<br />実際の外出には利用できません。</>}</p></div>
+        </aside>
+        <Link className="editorial-daily-row editorial-row" to="/daily">
+          <span>今日はどこかに行きたい</span><ChevronRight aria-hidden="true" size={20} />
+        </Link>
+        <section className="editorial-family" aria-label="家族・支援者の方へ">
+          <Users aria-hidden="true" size={28} />
+          <div><h3>家族・支援者の方へ</h3>
+            <p>一緒に条件や未確認事項を確かめ、<br />外出に向けた準備をしましょう。</p>
+            <Link className="editorial-row" to="/map"><span>家族向けレポート</span><ChevronRight aria-hidden="true" size={20} /></Link>
+          </div>
+        </section>
+      </div>
     </section>
-  </MobileAppShell>;
+    <footer className="editorial-home-footer"><Link to="/data-quality">データ確認</Link><DeveloperContact /></footer>
+  </EditorialShell>;
 }
