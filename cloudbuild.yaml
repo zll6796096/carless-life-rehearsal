@@ -1,10 +1,15 @@
 steps:
   - id: prepare-otp-artifacts
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: ${_CLOUD_SDK_IMAGE}
     entrypoint: bash
+    env:
+      - PATH=${_CLOUD_SDK_PATH}
+      - SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
     args:
       - -ceu
       - |
+        python3 -c 'import ssl; assert ssl.create_default_context().get_ca_certs()'
+        for tool in gcloud curl git; do command -v "$$tool" >/dev/null; done
         mkdir -p /workspace/otp-build
         gcloud storage cp gs://zhang23-23-carless-hakusan-artifacts/c898d7a2/graph.obj /workspace/otp-build/graph.obj
         gcloud storage cp gs://zhang23-23-carless-hakusan-artifacts/11282412/otp.jar /workspace/otp-build/otp.jar
@@ -68,10 +73,12 @@ steps:
         docker push ${_REGION}-docker.pkg.dev/$PROJECT_ID/apps/carless-hakusan-otp-c898d7a2:${COMMIT_SHA} 2>&1 | tee /workspace/carless-otp-push.log
 
   - id: deploy-private-otp
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: ${_CLOUD_SDK_IMAGE}
     entrypoint: bash
     args: ['scripts/deploy-hakusan-otp.sh']
     env:
+      - PATH=${_CLOUD_SDK_PATH}
+      - SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
       - PROJECT_ID=$PROJECT_ID
       - DEPLOY_REGION=${_REGION}
       - COMMIT_SHA=$COMMIT_SHA
@@ -99,8 +106,11 @@ steps:
           2>&1 | tee /workspace/carless-web-push.log
 
   - id: resolve-image-digests
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: ${_CLOUD_SDK_IMAGE}
     entrypoint: bash
+    env:
+      - PATH=${_CLOUD_SDK_PATH}
+      - SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
     args:
       - -ceu
       - |
@@ -135,12 +145,14 @@ steps:
         PY
 
   - id: orchestrate-candidate-release
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: ${_CLOUD_SDK_IMAGE}
     entrypoint: bash
     args:
       - -ceu
       - ./scripts/promote-and-verify.sh
     env:
+      - PATH=${_CLOUD_SDK_PATH}
+      - SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
       - API_SERVICE=${_API_SERVICE}
       - BUILD_ID=$BUILD_ID
       - COMMIT_SHA=$COMMIT_SHA
@@ -152,6 +164,9 @@ steps:
       - WEB_SERVICE=${_WEB_SERVICE}
 
 substitutions:
+  # Debian slim bundles Python with the CLI, outside the system PATH.
+  _CLOUD_SDK_IMAGE: gcr.io/google.com/cloudsdktool/cloud-sdk@sha256:9e745f19cd0f43744d7e57e4158b1017d557d85ea585cf204cfd5153d06afbb8
+  _CLOUD_SDK_PATH: /usr/lib/google-cloud-sdk/platform/bundledpythonunix/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
   _REGION: asia-northeast1
   _AR_REPO: apps
   _API_SERVICE: carless-life-api
